@@ -1,0 +1,42 @@
+name: Build ZM Experiment APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip project
+        run: |
+          ZIP=$(ls -1 ZMExperiment*.zip | sort -V | tail -n1)
+          echo "Using $ZIP"
+          unzip -q "$ZIP"
+          chmod +x ZMExperiment/gradlew
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Accept Android licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: wrapper
+          build-root-directory: ZMExperiment
+      - name: Unit tests
+        working-directory: ZMExperiment
+        run: ./gradlew testDebugUnitTest --stacktrace
+      - name: Build debug and release APKs
+        working-directory: ZMExperiment
+        run: ./gradlew assembleDebug assembleRelease --stacktrace
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ZM-Experiment-APKs
+          path: |
+            ZMExperiment/app/build/outputs/apk/debug/*.apk
+            ZMExperiment/app/build/outputs/apk/release/*.apk
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-reports
+          path: ZMExperiment/app/build/reports/**
